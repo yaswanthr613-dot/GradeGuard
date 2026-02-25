@@ -1,19 +1,19 @@
-import OpenAI from 'openai';
-import dotenv from 'dotenv';
-
-dotenv.config();
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+import { openrouter } from '../lib/openrouter';
 
 /**
- * Generate text embedding using OpenAI
+ * Generate text embedding using OpenRouter (OpenAI-compatible endpoint).
+ * Falls back to empty array if not available so the server doesn't crash.
  */
 export async function embed(text: string): Promise<number[]> {
-    const response = await openai.embeddings.create({
-        model: 'text-embedding-3-small',
-        input: text.slice(0, 8000), // Limit to 8k chars
-    });
-    return response.data[0].embedding;
+    try {
+        const response = await openrouter.embeddings.create({
+            model: 'text-embedding-3-small',
+            input: text.slice(0, 8000),
+        });
+        return response.data[0].embedding;
+    } catch {
+        return []; // Graceful fallback — similarity checks will be skipped
+    }
 }
 
 /**
