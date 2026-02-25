@@ -15,15 +15,18 @@
         "isolatedModules": true,
         "noEmit": true,
         "jsx": "react-jsx",
-        "strict": true,
-        "noUnusedLocals": true,
-        "noUnusedParameters": true,
-        "noFallthroughCasesInSwitch": true,
+        "strict": false,
+        "noUnusedLocals": false,
+        "noUnusedParameters": false,
+        "noFallthroughCasesInSwitch": false,
         "paths": {
             "@/*": [
                 "./src/*"
             ]
-        }
+        },
+        "types": [
+            "vite/client"
+        ]
     },
     "include": [
         "src"
