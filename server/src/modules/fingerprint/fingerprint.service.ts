@@ -4,6 +4,7 @@
  */
 
 export interface Fingerprint {
+    [key: string]: number;
     avg_sentence_length: number;
     avg_word_length: number;
     vocabulary_richness: number;
@@ -79,7 +80,7 @@ function computeCodeFingerprint(code: string): Fingerprint {
     const avgNesting = indentLevels.reduce((a, b) => a + b, 0) / Math.max(indentLevels.length, 1);
 
     // Extract identifiers (variable/function names)
-    const identifiers = code.match(/\b[a-zA-Z_][a-zA-Z0-9_]{2,}\b/g) || [];
+    const identifiers: string[] = code.match(/\b[a-zA-Z_][a-zA-Z0-9_]{2,}\b/g) || [];
     const avgIdentifierLength = identifiers.length > 0
         ? identifiers.reduce((sum, id) => sum + id.length, 0) / identifiers.length
         : 0;

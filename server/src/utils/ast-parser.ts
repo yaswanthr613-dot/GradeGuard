@@ -74,7 +74,7 @@ function normalizeAST(node: Node): SimpleNode {
 
     for (const key of Object.keys(node)) {
         if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
-        const val = (node as Record<string, unknown>)[key];
+        const val = (node as unknown as Record<string, unknown>)[key];
         if (Array.isArray(val)) {
             for (const child of val) {
                 if (child && typeof child === 'object' && 'type' in child) {
@@ -100,7 +100,7 @@ function astToVector(node: SimpleNode, depth = 0): string {
 function countNodes(node: Node): number {
     let count = 1;
     for (const key of Object.keys(node)) {
-        const val = (node as Record<string, unknown>)[key];
+        const val = (node as unknown as Record<string, unknown>)[key];
         if (Array.isArray(val)) {
             count += val.filter(c => c && typeof c === 'object' && 'type' in c)
                 .reduce((a, c) => a + countNodes(c as Node), 0);
@@ -114,7 +114,7 @@ function countNodes(node: Node): number {
 function measureDepth(node: Node, current = 0): number {
     let max = current;
     for (const key of Object.keys(node)) {
-        const val = (node as Record<string, unknown>)[key];
+        const val = (node as unknown as Record<string, unknown>)[key];
         if (Array.isArray(val)) {
             for (const c of val) {
                 if (c && typeof c === 'object' && 'type' in c) {
