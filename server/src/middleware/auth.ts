@@ -4,14 +4,14 @@ import { localDb } from '../lib/localDb';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'gradeguard-local-secret-change-in-prod';
 
-export interface AuthRequest extends Request {
+export type AuthRequest = Request & {
     user?: {
         id: string;
         email: string;
         role: string;
         full_name?: string;
     };
-}
+};
 
 export async function authenticate(req: AuthRequest, res: Response, next: NextFunction) {
     try {
