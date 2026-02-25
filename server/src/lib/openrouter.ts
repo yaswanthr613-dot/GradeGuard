@@ -16,8 +16,8 @@ export const openrouter = new OpenAI({
     },
 });
 
-/** Default model for general chat (fast + cheap) */
-export const CHAT_MODEL = 'google/gemini-2.0-flash-001';
+/** Default model for general chat — free tier on OpenRouter */
+export const CHAT_MODEL = 'deepseek/deepseek-chat-v3-0324:free';
 
-/** Smarter model for grading / evaluation tasks */
-export const GRADE_MODEL = 'google/gemini-2.0-flash-001';
+/** Smarter model for grading / evaluation tasks — free tier on OpenRouter */
+export const GRADE_MODEL = 'deepseek/deepseek-chat-v3-0324:free';
