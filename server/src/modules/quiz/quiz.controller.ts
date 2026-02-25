@@ -1,8 +1,6 @@
 import { Request, Response } from 'express';
-import OpenAI from 'openai';
+import { openrouter, CHAT_MODEL } from '../../lib/openrouter';
 import { supabase } from '../../lib/supabase';
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 /**
  * GET /api/quiz/:id
@@ -122,7 +120,7 @@ export async function askQuizDoubt(req: Request, res: Response) {
         const answers = (req.body?.answers || {}) as Record<string, string>;
 
         if (!question) return res.status(400).json({ error: 'Question is required.' });
-        if (!process.env.OPENAI_API_KEY || process.env.OPENAI_API_KEY.includes('placeholder')) {
+        if (!process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_KEY.includes('placeholder')) {
             return res.status(503).json({ error: 'AI doubt assistant is not configured.' });
         }
 
@@ -171,8 +169,8 @@ export async function askQuizDoubt(req: Request, res: Response) {
                 correct: q.correct,
             }));
 
-        const response = await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
+        const response = await openrouter.chat.completions.create({
+            model: CHAT_MODEL,
             temperature: 0.4,
             messages: [
                 {

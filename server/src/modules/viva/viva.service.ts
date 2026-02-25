@@ -1,7 +1,5 @@
-import OpenAI from 'openai';
-import { supabase } from '../../lib/supabase';
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+import { openrouter, CHAT_MODEL, GRADE_MODEL } from '../../lib/openrouter';
+import { runSql, sqlStr, sqlVal } from '../../lib/mgmtDb';
 
 /**
  * Generate targeted viva questions based on submission content
@@ -11,36 +9,32 @@ export async function generateVivaQuestions(
     content: string,
     assignmentId: string
 ): Promise<void> {
-    // Fetch assignment context and possible instructor-defined questions, including course questions
-    const { data: assignment } = await supabase
-        .from('assignments')
-        .select('title, description, type, viva_questions, courses(viva_questions)')
-        .eq('id', assignmentId)
-        .single();
+    // Fetch assignment + course viva questions via SQL
+    const rows = await runSql(
+        `SELECT a.title, a.description, a.type, a.viva_questions,
+                c.viva_questions as course_viva_questions
+         FROM public.assignments a
+         JOIN public.courses c ON c.id = a.course_id
+         WHERE a.id = ${sqlStr(assignmentId)}`
+    );
+    const assignment = rows[0] ?? null;
 
-    // 1. If instructor provided custom AI Chat (viva) questions on the ASSIGNMENT, use them directly!
-    if (assignment && assignment.viva_questions && Array.isArray(assignment.viva_questions) && assignment.viva_questions.length > 0) {
-        await supabase.from('viva_sessions').insert({
-            submission_id: submissionId,
-            questions: assignment.viva_questions,
-            follow_up_problem: null, // Custom questions don't have an AI follow-up problem right now
-            triggered_by_risk_score: null,
-            completed: false,
-        });
-        return; // Skip OpenAI generation completely
+    // 1. Use instructor-defined assignment-level questions
+    if (assignment?.viva_questions && Array.isArray(assignment.viva_questions) && assignment.viva_questions.length > 0) {
+        await runSql(
+            `INSERT INTO public.viva_sessions (submission_id, questions, follow_up_problem, triggered_by_risk_score, completed)
+             VALUES (${sqlStr(submissionId)}, '${JSON.stringify(assignment.viva_questions).replace(/'/g, "''")}', NULL, NULL, false)`
+        );
+        return;
     }
 
-    // 2. Fallback to COURSE level AI Chat (viva) questions
-    const course = assignment?.courses as unknown as { viva_questions: any } | null;
-    if (course && course.viva_questions && Array.isArray(course.viva_questions) && course.viva_questions.length > 0) {
-        await supabase.from('viva_sessions').insert({
-            submission_id: submissionId,
-            questions: course.viva_questions,
-            follow_up_problem: null,
-            triggered_by_risk_score: null,
-            completed: false,
-        });
-        return; // Skip OpenAI generation completely
+    // 2. Fallback to course-level questions
+    if (assignment?.course_viva_questions && Array.isArray(assignment.course_viva_questions) && assignment.course_viva_questions.length > 0) {
+        await runSql(
+            `INSERT INTO public.viva_sessions (submission_id, questions, follow_up_problem, triggered_by_risk_score, completed)
+             VALUES (${sqlStr(submissionId)}, '${JSON.stringify(assignment.course_viva_questions).replace(/'/g, "''")}', NULL, NULL, false)`
+        );
+        return;
     }
 
     // 3. Otherwise, fallback to generating them with OpenAI
@@ -77,25 +71,28 @@ Return as JSON with this exact structure:
   }
 }`;
 
-    const response = await openai.chat.completions.create({
-        model: 'gpt-4-turbo-preview',
+    const response = await openrouter.chat.completions.create({
+        model: CHAT_MODEL,
         messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
         ],
-        response_format: { type: 'json_object' },
         temperature: 0.7,
     });
 
-    const result = JSON.parse(response.choices[0].message.content || '{}');
+    let result: any = {};
+    try { result = JSON.parse(response.choices[0].message.content || '{}'); } catch { }
 
-    await supabase.from('viva_sessions').insert({
-        submission_id: submissionId,
-        questions: result.questions || [],
-        follow_up_problem: result.follow_up_problem || null,
-        triggered_by_risk_score: null,
-        completed: false,
-    });
+    await runSql(
+        `INSERT INTO public.viva_sessions (submission_id, questions, follow_up_problem, triggered_by_risk_score, completed)
+         VALUES (
+           ${sqlStr(submissionId)},
+           '${JSON.stringify(result.questions || []).replace(/'/g, "''")}',
+           ${result.follow_up_problem ? `'${JSON.stringify(result.follow_up_problem).replace(/'/g, "''")}'::jsonb` : 'NULL'},
+           NULL,
+           false
+         )`
+    );
 }
 
 /**
@@ -105,13 +102,11 @@ export async function evaluateVivaAnswers(
     vivaSessionId: string,
     answers: Array<{ questionId: string; answer: string }>
 ): Promise<number> {
-    const { data: session } = await supabase
-        .from('viva_sessions')
-        .select('questions, submission_id')
-        .eq('id', vivaSessionId)
-        .single();
-
-    if (!session) throw new Error('Viva session not found');
+    const rows = await runSql(
+        `SELECT questions, submission_id FROM public.viva_sessions WHERE id = ${sqlStr(vivaSessionId)}`
+    );
+    if (!rows || rows.length === 0) throw new Error('Viva session not found');
+    const session = rows[0];
 
     const questions = session.questions as Array<{ id: string; question: string }>;
 
@@ -120,35 +115,34 @@ export async function evaluateVivaAnswers(
         return `Q: ${q.question}\nA: ${answer?.answer || '(no answer)'}`;
     }).join('\n\n');
 
-    const evalResponse = await openai.chat.completions.create({
-        model: 'gpt-4-turbo-preview',
+    const evalResponse = await openrouter.chat.completions.create({
+        model: GRADE_MODEL,
         messages: [
             {
                 role: 'system',
-                content: 'You are an academic evaluator. Score these viva answers for depth and authenticity of understanding. Return JSON only.',
+                content: 'You are an academic evaluator. Score these viva answers for depth and authenticity of understanding. Return JSON only: {"score": <0-100>, "notes": "brief evaluation", "authenticity": "genuine|partial|suspicious"}',
             },
             {
                 role: 'user',
-                content: `Evaluate these question-answer pairs for a student's viva exam:\n\n${qa}\n\nReturn JSON: {"score": <0-100>, "notes": "brief evaluation", "authenticity": "genuine|partial|suspicious"}`,
+                content: `Evaluate these question-answer pairs for a student's viva exam:\n\n${qa}`,
             },
         ],
-        response_format: { type: 'json_object' },
         temperature: 0.3,
     });
 
-    const evalResult = JSON.parse(evalResponse.choices[0].message.content || '{}');
+    let evalResult: any = {};
+    try { evalResult = JSON.parse(evalResponse.choices[0].message.content || '{}'); } catch { }
     const score = (evalResult.score || 0) / 100;
 
-    await supabase
-        .from('viva_sessions')
-        .update({
-            answers,
-            evaluation_score: score,
-            evaluation_notes: evalResult.notes,
-            completed: true,
-            completed_at: new Date().toISOString(),
-        })
-        .eq('id', vivaSessionId);
+    await runSql(
+        `UPDATE public.viva_sessions SET
+           answers = '${JSON.stringify(answers).replace(/'/g, "''")}',
+           evaluation_score = ${score},
+           evaluation_notes = ${sqlStr(evalResult.notes || '')},
+           completed = true,
+           completed_at = now()
+         WHERE id = ${sqlStr(vivaSessionId)}`
+    );
 
     return score;
 }

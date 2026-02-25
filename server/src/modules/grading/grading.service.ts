@@ -1,7 +1,5 @@
-import OpenAI from 'openai';
+import { openrouter, GRADE_MODEL } from '../../lib/openrouter';
 import { supabase } from '../../lib/supabase';
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 export interface AutoGradeResult {
     grade: number;
@@ -63,17 +61,17 @@ ${((submission as any).content ?? '').slice(0, 6000) || '(empty submission)'}
 
 Grade this submission fairly and provide specific, actionable feedback.`;
 
-    const response = await openai.chat.completions.create({
-        model: 'gpt-4o',
+    const response = await openrouter.chat.completions.create({
+        model: GRADE_MODEL,
         messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
         ],
-        response_format: { type: 'json_object' },
         temperature: 0.3,
     });
 
-    const raw = JSON.parse(response.choices[0].message.content || '{}');
+    let raw: any = {};
+    try { raw = JSON.parse(response.choices[0].message.content || '{}'); } catch { }
     const grade = Math.min(maxScore, Math.max(0, Number(raw.grade) || 0));
     const feedback = raw.feedback ?? 'No feedback generated.';
     const grade_breakdown = raw.grade_breakdown ?? {};
