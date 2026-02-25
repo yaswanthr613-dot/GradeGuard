@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { assignmentService, submissionService, mcqService } from '../../services/api';
 import { useBehaviorTracker } from '../../hooks/useBehaviorTracker';
-import { Send, Clock, Save, Shield, AlertTriangle, CheckCircle, XCircle, Trophy } from 'lucide-react';
+import { Send, Clock, Save, Shield, AlertTriangle, CheckCircle, XCircle, Trophy, Star, MessageSquare } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 interface McqOption { id: string; text: string }
@@ -16,6 +16,7 @@ export function SubmissionPage() {
     const [mcqAnswers, setMcqAnswers] = useState<Record<string, string>>({});
     const [error, setError] = useState('');
     const [mcqResult, setMcqResult] = useState<null | { grade: number; correct: number; total: number; breakdown: Record<string, { correct: boolean; correct_option_id: string }> }>(null);
+    const [essayResult, setEssayResult] = useState<null | { grade: number; feedback: string; maxScore: number }>(null);
     const startTime = useRef(Date.now());
     const { getMetrics } = useBehaviorTracker();
 
@@ -36,7 +37,6 @@ export function SubmissionPage() {
         mutationFn: (data: Record<string, unknown>) => submissionService.create(data),
         onSuccess: (data) => {
             if (isMcq && data?.grade !== undefined) {
-                // Show result inline for MCQ
                 const qs = questions as McqQuestion[];
                 setMcqResult({
                     grade: data.grade,
@@ -45,11 +45,17 @@ export function SubmissionPage() {
                     breakdown: data.breakdown ?? {},
                 });
             } else {
-                navigate('/dashboard');
+                // For essay/programming — show grade result if already graded, otherwise polling feedback
+                setEssayResult({
+                    grade: data.grade ?? null,
+                    feedback: data.feedback ?? null,
+                    maxScore: assignment?.max_score ?? 100,
+                });
             }
         },
         onError: (err: Error) => setError(err.message),
     });
+
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -147,6 +153,66 @@ export function SubmissionPage() {
                 <button onClick={() => navigate('/dashboard')} className="btn-primary w-full">
                     Back to Dashboard
                 </button>
+            </div>
+        );
+    }
+
+    // ── Essay/Programming Grade Result screen ─────────────────────────
+    if (essayResult) {
+        const pct = essayResult.grade !== null ? Math.round((essayResult.grade / essayResult.maxScore) * 100) : null;
+        const passed = pct !== null && pct >= 50;
+        return (
+            <div className="max-w-2xl space-y-5">
+                <div className="page-header">
+                    <h1>{assignment?.title}</h1>
+                    <p className="text-muted-foreground text-sm">Submission received — AI grading in progress</p>
+                </div>
+
+                <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} className="glass-card p-8 text-center space-y-4">
+                    <div className={`flex h-16 w-16 mx-auto items-center justify-center rounded-full ${pct !== null ? (passed ? 'bg-success-500/15' : 'bg-danger-500/15') : 'bg-primary/10'}`}>
+                        <Trophy className={`h-8 w-8 ${pct !== null ? (passed ? 'text-success-500' : 'text-danger-500') : 'text-primary'}`} />
+                    </div>
+
+                    {pct !== null ? (
+                        <div>
+                            <h2 className="text-5xl font-bold">{pct}<span className="text-2xl text-muted-foreground">%</span></h2>
+                            <p className="text-muted-foreground mt-1">{essayResult.grade} / {essayResult.maxScore} points</p>
+                            <span className={`mt-3 inline-block rounded-full px-4 py-1 text-sm font-semibold ${passed ? 'bg-success-500/15 text-success-500' : 'bg-danger-500/15 text-danger-500'}`}>
+                                {passed ? '🎉 Passed' : '❌ Needs improvement'}
+                            </span>
+                            {/* Grade bar */}
+                            <div className="mt-4 h-2 rounded-full bg-muted/40 overflow-hidden">
+                                <motion.div
+                                    initial={{ width: 0 }}
+                                    animate={{ width: `${pct}%` }}
+                                    transition={{ delay: 0.3, duration: 0.8, ease: 'easeOut' }}
+                                    className={`h-full rounded-full ${passed ? 'bg-success-500' : 'bg-danger-500'}`}
+                                />
+                            </div>
+                        </div>
+                    ) : (
+                        <div>
+                            <h2 className="text-xl font-semibold">Submitted!</h2>
+                            <p className="text-muted-foreground mt-1 text-sm">Your grade will appear on the dashboard shortly.</p>
+                        </div>
+                    )}
+                </motion.div>
+
+                {essayResult.feedback && (
+                    <div className="glass-card p-5 space-y-2">
+                        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+                            <MessageSquare className="h-4 w-4" /> AI Feedback
+                        </h3>
+                        <p className="text-sm leading-relaxed">{essayResult.feedback.replace('[AI] ', '').replace('[AI Draft] ', '')}</p>
+                    </div>
+                )}
+
+                <div className="flex gap-3">
+                    <button onClick={() => navigate('/dashboard')} className="btn-secondary flex-1">Dashboard</button>
+                    <button onClick={() => navigate(`/viva/${assignmentId}`)} className="btn-primary flex-1">
+                        <Star className="h-4 w-4" /> View AI Chat
+                    </button>
+                </div>
             </div>
         );
     }

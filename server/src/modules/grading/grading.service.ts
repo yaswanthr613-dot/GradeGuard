@@ -1,5 +1,5 @@
 import { openrouter, GRADE_MODEL } from '../../lib/openrouter';
-import { supabase } from '../../lib/supabase';
+import { runSql, sqlStr } from '../../lib/mgmtDb';
 
 export interface AutoGradeResult {
     grade: number;
@@ -8,34 +8,27 @@ export interface AutoGradeResult {
 }
 
 /**
- * Use GPT-4o to automatically grade a submission.
- * The instructor can review and override the AI result before finalising.
+ * Auto-grade a submission using DeepSeek/OpenRouter AI.
+ * Uses the instructor's predefined model_answer (expected answer) if present.
  */
 export async function autoGradeSubmission(submissionId: string): Promise<AutoGradeResult> {
-    // Fetch submission with its assignment context
-    const { data: submission, error: subErr } = await supabase
-        .from('submissions')
-        .select(`
-            id, content, mcq_answers, student_id, assignment_id,
-            assignments (title, description, type, programming_language, max_score)
-        `)
-        .eq('id', submissionId)
-        .single();
+    const rows = await runSql(
+        `SELECT s.id, s.content, s.student_id, s.assignment_id,
+                a.title, a.description, a.type, a.programming_language, a.max_score, a.model_answer
+         FROM public.submissions s
+         JOIN public.assignments a ON a.id = s.assignment_id
+         WHERE s.id = ${sqlStr(submissionId)}`
+    );
+    if (!rows || rows.length === 0) throw new Error('Submission not found');
+    const sub = rows[0];
 
-    if (subErr || !submission) throw new Error('Submission not found');
+    const maxScore = sub.max_score ?? 100;
+    const assignmentType = sub.type ?? 'essay';
 
-    const assignment = (submission as any).assignments as {
-        title: string;
-        description: string;
-        type: string;
-        programming_language?: string;
-        max_score: number;
-    } | null;
-
-    if (!assignment) throw new Error('Associated assignment not found');
-
-    const maxScore = assignment.max_score ?? 100;
-    const assignmentType = assignment.type ?? 'essay';
+    // Build grading prompt — include model answer if instructor provided one
+    const modelAnswerSection = sub.model_answer
+        ? `\n\n**Instructor's Expected Answer / Model Solution**:\n"""\n${sub.model_answer}\n"""\nUse this to evaluate correctness closely.`
+        : '';
 
     const systemPrompt = `You are an expert academic grader. Evaluate the student's submission against the assignment requirements.
 Return ONLY valid JSON with this exact structure:
@@ -49,14 +42,14 @@ Return ONLY valid JSON with this exact structure:
   }
 }`;
 
-    const userPrompt = `**Assignment**: ${assignment.title}
-**Type**: ${assignmentType}${assignment.programming_language ? ` (${assignment.programming_language})` : ''}
-**Instructions**: ${assignment.description ?? '(none provided)'}
-**Max score**: ${maxScore}
+    const userPrompt = `**Assignment**: ${sub.title}
+**Type**: ${assignmentType}${sub.programming_language ? ` (${sub.programming_language})` : ''}
+**Instructions**: ${sub.description ?? '(none provided)'}
+**Max score**: ${maxScore}${modelAnswerSection}
 
 **Student Submission**:
 """
-${((submission as any).content ?? '').slice(0, 6000) || '(empty submission)'}
+${(sub.content ?? '').slice(0, 6000) || '(empty submission)'}
 """
 
 Grade this submission fairly and provide specific, actionable feedback.`;
@@ -70,50 +63,50 @@ Grade this submission fairly and provide specific, actionable feedback.`;
         temperature: 0.3,
     });
 
+    // Extract JSON — model may wrap it in markdown code fences
+    const raw_text = response.choices[0].message.content || '{}';
+    const jsonMatch = raw_text.match(/\{[\s\S]*\}/);
     let raw: any = {};
-    try { raw = JSON.parse(response.choices[0].message.content || '{}'); } catch { }
+    try { raw = JSON.parse(jsonMatch ? jsonMatch[0] : raw_text); } catch { }
+
     const grade = Math.min(maxScore, Math.max(0, Number(raw.grade) || 0));
     const feedback = raw.feedback ?? 'No feedback generated.';
     const grade_breakdown = raw.grade_breakdown ?? {};
 
-    // Persist the auto-grade (mark with ai_ prefix so instructor knows it's AI)
-    await supabase
-        .from('submissions')
-        .update({
-            grade,
-            feedback: `[AI Draft] ${feedback}`,
-            grade_breakdown,
-            status: 'graded',
-            graded_at: new Date().toISOString(),
-        })
-        .eq('id', submissionId);
+    // Persist the grade
+    await runSql(
+        `UPDATE public.submissions SET
+           grade = ${grade},
+           feedback = ${sqlStr('[AI] ' + feedback)},
+           grade_breakdown = '${JSON.stringify(grade_breakdown).replace(/'/g, "''")}'::jsonb,
+           status = 'graded',
+           graded_at = now()
+         WHERE id = ${sqlStr(submissionId)}`
+    );
 
-    // Notify student
-    await supabase.from('notifications').insert({
-        user_id: (submission as any).student_id,
-        type: 'graded',
-        title: '📝 Your submission has been graded',
-        message: `You received ${grade}/${maxScore} points. Check your feedback.`,
-        metadata: { submissionId, grade },
-    }).maybeSingle();   // don't throw if notifications table not present
+    // Notify student (best-effort)
+    await runSql(
+        `INSERT INTO public.notifications (user_id, type, title, message, metadata)
+         VALUES (
+           ${sqlStr(sub.student_id)},
+           'graded',
+           '📝 Your submission has been graded',
+           ${sqlStr(`You received ${grade}/${maxScore} points. Check your feedback.`)},
+           '${JSON.stringify({ submissionId, grade }).replace(/'/g, "''")}'::jsonb
+         ) ON CONFLICT DO NOTHING`
+    ).catch(() => { });
 
     return { grade, feedback, grade_breakdown };
 }
 
-/**
- * Fetch all graded submissions for a given assignment
- */
 export async function getAssignmentGrades(assignmentId: string) {
-    const { data, error } = await supabase
-        .from('submissions')
-        .select(`
-            id, student_id, grade, feedback, grade_breakdown, status, submission_time, graded_at,
-            profiles!student_id(full_name, email)
-        `)
-        .eq('assignment_id', assignmentId)
-        .not('grade', 'is', null)
-        .order('graded_at', { ascending: false });
-
-    if (error) throw error;
-    return data ?? [];
+    const rows = await runSql(
+        `SELECT s.id, s.student_id, s.grade, s.feedback, s.grade_breakdown, s.status, s.submission_time, s.graded_at,
+                p.full_name, p.email
+         FROM public.submissions s
+         LEFT JOIN public.profiles p ON p.id = s.student_id
+         WHERE s.assignment_id = ${sqlStr(assignmentId)} AND s.grade IS NOT NULL
+         ORDER BY s.graded_at DESC NULLS LAST`
+    );
+    return rows ?? [];
 }

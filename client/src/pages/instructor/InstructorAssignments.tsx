@@ -42,6 +42,7 @@ const DEFAULT_FORM = {
     max_score: 100,
     risk_threshold: 0.65,
     viva_questions: [] as { id: string; text: string }[],
+    model_answer: '',
 };
 
 export function InstructorAssignments() {
@@ -287,6 +288,23 @@ export function InstructorAssignments() {
                                     rows={4}
                                     placeholder="Assignment instructions…"
                                     className="input-base resize-none"
+                                />
+                            </div>
+
+                            {/* Model / Expected Answer */}
+                            <div className="col-span-2 space-y-1">
+                                <label className="text-xs text-muted-foreground flex items-center gap-1">
+                                    <CheckCircle className="h-3.5 w-3.5 text-success-500" />
+                                    Predefined / Expected Answer
+                                    <span className="opacity-50 ml-1">(optional — AI uses this to grade student submissions)</span>
+                                </label>
+                                <textarea
+                                    id="assignment-model-answer"
+                                    value={form.model_answer}
+                                    onChange={e => setForm(f => ({ ...f, model_answer: e.target.value }))}
+                                    rows={5}
+                                    placeholder="Paste the ideal solution or key points the student answer should include…"
+                                    className="input-base resize-none font-mono text-sm"
                                 />
                             </div>
                             {/* AI Viva Questions Builder */}

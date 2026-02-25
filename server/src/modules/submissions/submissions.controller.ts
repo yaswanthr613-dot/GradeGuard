@@ -3,6 +3,8 @@ import { AuthRequest } from '../../middleware/auth';
 import { runSql, sqlStr, sqlVal } from '../../lib/mgmtDb';
 import { calculateRiskScore } from '../../utils/scoring';
 import { generateVivaQuestions } from '../viva/viva.service';
+import { autoGradeSubmission } from '../grading/grading.service';
+
 
 export async function createSubmission(req: AuthRequest, res: Response) {
     try {
@@ -110,7 +112,9 @@ export async function createSubmission(req: AuthRequest, res: Response) {
             tab_switch_count,
             edit_count,
             risk_threshold: assignment.risk_threshold,
+            is_mcq: !!mcq_answers,
         }).catch(console.error);
+
 
         return res.status(201).json({ ...submission, grade, breakdown });
     } catch (err) {
@@ -135,6 +139,13 @@ async function computeAndStoreRisk(
          WHERE id = ${sqlStr(submissionId)}`
     );
 
+    // Auto-grade essay/programming submissions with AI
+    if (!data.is_mcq) {
+        await autoGradeSubmission(submissionId).catch(err =>
+            console.warn('[autoGrade] Failed:', err.message)
+        );
+    }
+
     // Always generate AI Chat (viva) questions
     await generateVivaQuestions(submissionId, data.content as string, assignmentId).catch(console.error);
 
@@ -152,6 +163,7 @@ async function computeAndStoreRisk(
         ).catch(() => { });
     }
 }
+
 
 export async function getSubmission(req: AuthRequest, res: Response) {
     try {

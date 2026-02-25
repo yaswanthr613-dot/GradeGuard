@@ -67,7 +67,7 @@ export async function getAssignment(req: AuthRequest, res: Response) {
 
 export async function createAssignment(req: AuthRequest, res: Response) {
     try {
-        const { course_id, title, description, type, deadline, programming_language, max_score, risk_threshold, viva_questions } = req.body;
+        const { course_id, title, description, type, deadline, programming_language, max_score, risk_threshold, viva_questions, model_answer } = req.body;
 
         // Verify instructor owns the course
         const courses = await runSql(
@@ -79,7 +79,7 @@ export async function createAssignment(req: AuthRequest, res: Response) {
         const deadlineVal = deadline ? sqlStr(deadline) : 'NULL';
 
         const rows = await runSql(
-            `INSERT INTO public.assignments (course_id, title, description, type, deadline, programming_language, max_score, risk_threshold, viva_questions)
+            `INSERT INTO public.assignments (course_id, title, description, type, deadline, programming_language, max_score, risk_threshold, viva_questions, model_answer)
              VALUES (
                ${sqlStr(course_id)},
                ${sqlStr(title)},
@@ -89,7 +89,8 @@ export async function createAssignment(req: AuthRequest, res: Response) {
                ${sqlStr(programming_language ?? null)},
                ${max_score || 100},
                ${risk_threshold || 0.65},
-               '${vivaJson}'::jsonb
+               '${vivaJson}'::jsonb,
+               ${sqlStr(model_answer ?? null)}
              )
              RETURNING *`
         );
