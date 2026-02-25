@@ -1,0 +1,151 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 248 50% 6%;
+    --foreground: 220 20% 95%;
+    --card: 248 40% 9%;
+    --card-foreground: 220 20% 93%;
+    --popover: 248 40% 9%;
+    --popover-foreground: 220 20% 93%;
+    --primary: 248 79% 63%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 248 30% 16%;
+    --secondary-foreground: 220 20% 85%;
+    --muted: 248 25% 14%;
+    --muted-foreground: 220 15% 55%;
+    --accent: 270 60% 65%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 248 25% 18%;
+    --input: 248 25% 14%;
+    --ring: 248 79% 63%;
+    --radius: 0.75rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Inter', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-semibold tracking-tight;
+  }
+
+  code, pre, .mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+@layer components {
+  /* ── Glass card ────────────────────────────── */
+  .glass-card {
+    @apply rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-sm;
+    box-shadow: 0 4px 32px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+
+  /* ── Risk badge colors ─────────────────────── */
+  .risk-low {
+    @apply bg-success-500/15 text-success-500 border border-success-500/30;
+  }
+  .risk-medium {
+    @apply bg-warning-500/15 text-warning-500 border border-warning-500/30;
+  }
+  .risk-high {
+    @apply bg-danger-500/15 text-danger-500 border border-danger-500/30;
+  }
+
+  /* ── Score ring ────────────────────────────── */
+  .score-ring {
+    @apply relative flex items-center justify-center rounded-full;
+  }
+
+  /* ── Sidebar item ──────────────────────────── */
+  .sidebar-item {
+    @apply flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
+           text-muted-foreground transition-all duration-200
+           hover:text-foreground hover:bg-white/[0.06] cursor-pointer;
+  }
+  .sidebar-item.active {
+    @apply text-foreground bg-primary/20 text-primary;
+    box-shadow: inset 3px 0 0 hsl(var(--primary));
+  }
+
+  /* ── Page header ───────────────────────────── */
+  .page-header {
+    @apply mb-8 space-y-1;
+  }
+  .page-header h1 {
+    @apply text-2xl font-bold text-foreground;
+  }
+  .page-header p {
+    @apply text-sm text-muted-foreground;
+  }
+
+  /* ── Stat card ─────────────────────────────── */
+  .stat-card {
+    @apply glass-card p-5 space-y-3;
+  }
+
+  /* ── Input base ────────────────────────────── */
+  .input-base {
+    @apply w-full rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-sm
+           text-foreground placeholder:text-muted-foreground
+           focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50
+           transition-all duration-200;
+  }
+
+  /* ── Button variants ───────────────────────── */
+  .btn-primary {
+    @apply inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold
+           bg-primary text-primary-foreground
+           hover:bg-primary/90 active:scale-[0.98]
+           transition-all duration-200 shadow-lg shadow-primary/25;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold
+           bg-secondary text-secondary-foreground border border-border
+           hover:bg-secondary/80 active:scale-[0.98]
+           transition-all duration-200;
+  }
+  .btn-danger {
+    @apply inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold
+           bg-destructive text-destructive-foreground
+           hover:bg-destructive/90 active:scale-[0.98]
+           transition-all duration-200;
+  }
+
+  /* ── Table ─────────────────────────────────── */
+  .data-table {
+    @apply w-full text-sm;
+  }
+  .data-table th {
+    @apply px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider;
+  }
+  .data-table td {
+    @apply px-4 py-3.5 border-t border-border/50;
+  }
+  .data-table tr:hover td {
+    @apply bg-white/[0.02];
+  }
+}
+
+/* ── Scrollbar ────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { @apply bg-border rounded-full; }
+::-webkit-scrollbar-thumb:hover { @apply bg-muted-foreground/50; }
+
+/* ── Selection ────────────────────────────────── */
+::selection { @apply bg-primary/30 text-foreground; }

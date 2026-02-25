@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+.next/
+
+# Environment files (keep .env.example but not actual secrets)
+.env
+.env.local
+.env.production
+server/.env
+
+# Local database (contains user data — do not commit)
+server/data/local.db
+server/data/*.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/settings.json
+.idea/
+
+# TypeScript build info
+*.tsbuildinfo
+
+# Temp / test scripts (created during debugging)
+server/reset_db.ps1
+server/check_auth.ps1
+server/test_signup.ps1
+server/delete_users.js
+server/clear_local_db.js
+server/update_local_db.js
+test_create_course.js
+update_local_db.js
